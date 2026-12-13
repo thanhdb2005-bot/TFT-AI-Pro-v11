@@ -1,0 +1,5 @@
+{
+  "_huong_dan": "Bạn có thể thêm đội hình meta riêng tại đây theo đúng cấu trúc trong core/meta_fetcher.py (BUILTIN_SET19_COMPS).",
+  "comps": [],
+  "augments": {}
+}

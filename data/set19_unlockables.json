@@ -1,0 +1,184 @@
+{
+  "_note": "Danh sách điều kiện mở khóa TFT Mùa 19 (Prismatic Tour). 17 luật chi tiết đã nạp sẵn; bạn có thể bổ sung thêm tướng mới (tổng 32 Unlockable) hoặc chỉnh ngưỡng sau bản vá 19.2+ trực tiếp tại đây.",
+  "unlockables": [
+    {
+      "id": "kobuko",
+      "unit": "Kobuko",
+      "cost": 1,
+      "check_type": "unit_star_with_items",
+      "req_unit": "Ziggs",
+      "req_stars": 2,
+      "req_items": 1,
+      "tip": "Gắn tạm 1 mảnh đồ lên Ziggs 2★ để mở khóa ngay Kobuko."
+    },
+    {
+      "id": "tibbers",
+      "unit": "Tibbers",
+      "cost": 3,
+      "check_type": "unit_star_with_items",
+      "req_unit": "Annie",
+      "req_stars": 2,
+      "req_items": 1,
+      "tip": "Gắn tạm 1 mảnh đồ lên Annie 2★ để mở khóa ngay Tibbers."
+    },
+    {
+      "id": "ashe",
+      "unit": "Ashe",
+      "cost": 2,
+      "check_type": "trait_unit_items",
+      "req_traits": [
+        "Beach Pop"
+      ],
+      "req_items": 2,
+      "tip": "Dồn tạm 2 đồ/mảnh lên 1 tướng Beach Pop để mở Ashe sớm."
+    },
+    {
+      "id": "samira",
+      "unit": "Samira",
+      "cost": 2,
+      "check_type": "trait_unit_items",
+      "req_traits": [
+        "Classical",
+        "Renegade",
+        "Trickshot"
+      ],
+      "req_items": 2,
+      "tip": "Dồn tạm 2 đồ/mảnh lên 1 tướng Classical/Renegade/Trickshot để mở Samira."
+    },
+    {
+      "id": "seraphine",
+      "unit": "Seraphine",
+      "cost": 2,
+      "check_type": "counter_stage_cap",
+      "counter_key": "stage2_rolls",
+      "target": 4,
+      "max_stage": 2,
+      "tip": "Chỉ nên roll 4 lần ở Stage 2 mở Seraphine khi có lượt roll miễn phí (Epoch / Reroll Subscription)."
+    },
+    {
+      "id": "alistar",
+      "unit": "Alistar",
+      "cost": 4,
+      "min_level": 7,
+      "check_type": "item_on_trait",
+      "req_item": "Chain Vest",
+      "req_traits": [
+        "Caster",
+        "Marksman"
+      ],
+      "tip": "Đang ở cấp 7+ và dư Giáp Lưới (Chain Vest): gắn tạm lên tướng Caster/Marksman rồi bán thu hồi mảnh sau khi mở Alistar."
+    },
+    {
+      "id": "jinx",
+      "unit": "Jinx",
+      "cost": 4,
+      "min_level": 7,
+      "check_type": "trait_unit_items",
+      "req_traits": [
+        "Ionic Spark",
+        "Hitmaker"
+      ],
+      "req_items": 3,
+      "tip": "Gắn đủ 3 đồ lên 1 tướng Ionic Spark / Hitmaker ở cấp 7+ để mở khóa Jinx."
+    },
+    {
+      "id": "kda_akali",
+      "unit": "K/DA Akali",
+      "cost": 5,
+      "exclusive_with": "td_akali",
+      "check_type": "counter",
+      "counter_key": "kda_unique_stars",
+      "target": 12,
+      "warn_at": 9,
+      "tip": "Cần 12 tổng sao duy nhất K/DA (KHÓA CHÉO với True Damage Akali)."
+    },
+    {
+      "id": "td_akali",
+      "unit": "True Damage Akali",
+      "cost": 5,
+      "exclusive_with": "kda_akali",
+      "check_type": "counter",
+      "counter_key": "td_bling",
+      "target": 100,
+      "warn_at": 75,
+      "tip": "Tích đủ mốc Bling True Damage (KHÓA CHÉO với K/DA Akali)."
+    },
+    {
+      "id": "vladimir",
+      "unit": "Vladimir",
+      "cost": 5,
+      "min_level": 8,
+      "check_type": "solo_frontline",
+      "tip": "Cấp 8+: chỉ đặt đúng 1 tướng duy nhất ở 2 hàng đầu trong 1 vòng để mở Vladimir."
+    },
+    {
+      "id": "pyke",
+      "unit": "Pyke",
+      "cost": 5,
+      "check_type": "gold_threshold",
+      "target": 85,
+      "warn_at": 72,
+      "tip": "Kết thúc giao tranh với ≥ 85 vàng để mở khóa Pyke (đang gần mốc, cân nhắc tham thêm 1 vòng!)."
+    },
+    {
+      "id": "mordekaiser",
+      "unit": "Mordekaiser",
+      "cost": 5,
+      "check_type": "counter",
+      "counter_key": "pentakill_unique_stars",
+      "target": 9,
+      "warn_at": 6,
+      "patch_verify": true,
+      "tip": "Đạt mốc tổng sao duy nhất Pentakill (9–10 sao tùy bản vá) để mở Mordekaiser."
+    },
+    {
+      "id": "baron_nashor",
+      "unit": "Baron Nashor",
+      "cost": 7,
+      "slots": 2,
+      "check_type": "baron_quest",
+      "req_unit": "Malzahar",
+      "req_instruments": 5,
+      "req_damage": 60000,
+      "tip": "Mua đủ 5 Mystical Instruments (viền vàng đặc biệt trong Shop) + Malzahar đạt 60.000 sát thương."
+    },
+    {
+      "id": "wukong",
+      "unit": "Wukong",
+      "cost": 5,
+      "check_type": "xayah_counter",
+      "counter_key": "gufeng_team_dmg",
+      "target": 25000,
+      "tip": "Nhánh Xayah (Gu Feng): đạt 25.000 sát thương đội để mở Wukong."
+    },
+    {
+      "id": "janna",
+      "unit": "Janna",
+      "cost": 4,
+      "check_type": "xayah_counter",
+      "counter_key": "gufeng_interest_gold",
+      "target": 20,
+      "patch_verify": true,
+      "tip": "Nhánh Xayah (Gu Feng): tích đủ 20–25 vàng lãi (tùy bản vá) để mở Janna."
+    },
+    {
+      "id": "lee_sin",
+      "unit": "Lee Sin",
+      "cost": 5,
+      "check_type": "xayah_counter",
+      "counter_key": "gufeng_player_dmg",
+      "target": 40,
+      "tip": "Nhánh Xayah (Gu Feng): gây 40 sát thương lên người chơi để mở Lee Sin."
+    },
+    {
+      "id": "taliyah",
+      "unit": "Taliyah",
+      "cost": 4,
+      "check_type": "counter",
+      "counter_key": "beachpop_spotlight_tiers",
+      "target": 4,
+      "warn_at": 2,
+      "tip": "Đặt lần lượt tướng các bậc giá vào ô Beach Pop Spotlight (đánh dấu trên lưới 4×7) để mở Taliyah."
+    }
+  ]
+}

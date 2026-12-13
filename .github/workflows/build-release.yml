@@ -1,0 +1,124 @@
+name: Build Windows EXE & Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    name: Build Windows Single-File EXE
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build LITE .exe (pure Vision-LLM, lightweight)
+        shell: pwsh
+        run: |
+          python -m venv .venv_lite
+          .venv_lite\Scripts\python.exe -m pip install --upgrade pip
+          .venv_lite\Scripts\python.exe -m pip install -r requirements-lite.txt pyinstaller
+          .venv_lite\Scripts\python.exe tools/build_exe.py --variant lite
+
+      - name: Run full test suite & Build FULL .exe (OpenCV + RapidOCR)
+        shell: pwsh
+        run: |
+          python -m venv .venv_full
+          .venv_full\Scripts\python.exe -m pip install --upgrade pip
+          .venv_full\Scripts\python.exe -m pip install -r requirements.txt pyinstaller
+          .venv_full\Scripts\python.exe tests/test_all.py
+          .venv_full\Scripts\python.exe tools/build_exe.py --variant full
+
+      - name: Build Windows Setup.exe Installer (Inno Setup 6)
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            $found = Get-Command iscc.exe -ErrorAction SilentlyContinue
+            if ($found) {
+              $iscc = $found.Source
+            } else {
+              choco install innosetup -y --no-progress
+              $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            }
+          }
+          & $iscc "installer\TFT-AI-Pro-Setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          if (-not (Test-Path "dist\TFT-AI-Pro-v11-Setup.exe")) { throw "Missing dist\TFT-AI-Pro-v11-Setup.exe" }
+
+      - name: Upload Windows EXE & Setup artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: TFT-AI-Pro-v11-Windows-EXE
+          path: |
+            dist/TFT-AI-Pro-v11-Lite.exe
+            dist/TFT-AI-Pro-v11-Full.exe
+            dist/TFT-AI-Pro-v11-Setup.exe
+          if-no-files-found: error
+
+  build-android-apk:
+    name: Build Android APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.13 (for Chaquopy 17.2)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Build Debug APK (signed & directly installable)
+        working-directory: android_app
+        run: gradle :app:assembleDebug --no-daemon
+
+      - name: Rename output APK
+        run: |
+          cp android_app/app/build/outputs/apk/debug/app-debug.apk TFT-AI-Pro-v11-Android-arm64.apk
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TFT-AI-Pro-v11-Android-APK
+          path: TFT-AI-Pro-v11-Android-arm64.apk
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows-exe, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/*
+          generate_release_notes: true

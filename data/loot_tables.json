@@ -1,0 +1,91 @@
+{
+  "_note": "Bảng tra cứu nhanh mốc nổ hũ & phần thưởng tham khảo (có thể chỉnh sửa sau mỗi bản vá mà không cần sửa code Python).",
+  "tables": [
+    {
+      "id": "golden_egg",
+      "title": "The Golden Egg (Trứng Vàng — 11 lượt, thắng -2 lượt)",
+      "rows": [
+        {
+          "milestone": "Mở trứng (0 lượt)",
+          "rewards": "Vương Miện Chiến Thuật + Đồ Ánh Sáng / Tạo Tác + 20–40 vàng (tùy bảng rơi)"
+        },
+        {
+          "milestone": "Mẹo giữ máu",
+          "rewards": "Chỉ chọn ở 4-2 khi đang ≥ 65 máu hoặc có chuỗi thắng mạnh để rút ngắn xuống 6–7 vòng."
+        }
+      ]
+    },
+    {
+      "id": "treasure_hunt",
+      "title": "Treasure Hunt / Rương Kho Báu",
+      "rows": [
+        {
+          "milestone": "Mốc sớm (2–3 vòng)",
+          "rewards": "Mảnh trang bị + vàng lẻ + Nam châm tháo đồ"
+        },
+        {
+          "milestone": "Mốc giữa (4–5 vòng)",
+          "rewards": "Đe Trang Bị Hoàn Chỉnh + Máy sao chép tướng nhỏ"
+        },
+        {
+          "milestone": "Mốc lớn (6+ vòng)",
+          "rewards": "Đồ Ánh Sáng / Tạo Tác + Máy sao chép tướng lớn + 15–25 vàng"
+        }
+      ]
+    },
+    {
+      "id": "true_damage_bling",
+      "title": "True Damage — Bling (A-Side / B-Side)",
+      "rows": [
+        {
+          "milestone": "A-Side (Máu khỏe ≥ 50)",
+          "rewards": "Ưu tiên sinh thêm vàng / lợi tức để lăn cầu tuyết đẩy cấp 8–9."
+        },
+        {
+          "milestone": "B-Side (Máu thấp < 50)",
+          "rewards": "Chuyển sang tăng lực chiến / trang bị để trụ hạng Top 4 an toàn."
+        }
+      ]
+    },
+    {
+      "id": "heartsteel_bias",
+      "title": "Heartsteel — Chọn Bias (3) / (5)",
+      "rows": [
+        {
+          "milestone": "Đang chuỗi thua an toàn",
+          "rewards": "Tích điểm hướng mốc nổ hũ trung bình-cao (không tham dưới 25 máu)."
+        },
+        {
+          "milestone": "Chọn Bias theo Carry",
+          "rewards": "Gắn Bias phù hợp vai trò Carry hiện có (AD tốc đánh / AP / Đấu sĩ) để tối ưu sát thương cuối trận."
+        }
+      ]
+    },
+    {
+      "id": "prismatic_quests",
+      "title": "Mốc Mở Khóa Nhanh Mùa 19 (Tóm tắt F4)",
+      "rows": [
+        {
+          "milestone": "Kobuko / Tibbers",
+          "rewards": "Ziggs 2★ cầm 1 đồ / Annie 2★ cầm 1 đồ"
+        },
+        {
+          "milestone": "Alistar (4v, cấp 7)",
+          "rewards": "Gắn tạm Giáp Lưới (Chain Vest) lên tướng Caster hoặc Marksman"
+        },
+        {
+          "milestone": "Vladimir / Pyke (5v)",
+          "rewards": "Cấp 8: 1 tướng duy nhất ở 2 hàng đầu / Kết thúc giao tranh ≥ 85 vàng"
+        },
+        {
+          "milestone": "Akali (5v, khóa chéo)",
+          "rewards": "12 sao duy nhất K/DA (K/DA Akali) HOẶC mốc Bling True Damage (TD Akali)"
+        },
+        {
+          "milestone": "Baron Nashor (7v, 2 slot)",
+          "rewards": "5 Mystical Instruments trong shop + Malzahar đạt 60.000 sát thương"
+        }
+      ]
+    }
+  ]
+}
