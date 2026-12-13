@@ -3,6 +3,7 @@ import time
 
 import json
 import os
+import platform
 import sys
 import tempfile
 import urllib.request
@@ -433,7 +434,9 @@ def _run_all_tests_impl():
 
     # 16. Test v5 Live Web APIs (/api/coach, /api/augment, /api/quick_update, /api/history) & Hotkeys import
     from controller.hotkeys import WindowsHotkeyManager
-    assert WindowsHotkeyManager({}).start() is False  # non-Windows safe no-op
+    hk_test = WindowsHotkeyManager({}, log=lambda m: None)
+    assert hk_test.start() is (platform.system() == "Windows")
+    hk_test.stop()
     srv3 = start_web_dashboard(agent, host="127.0.0.1", port=18789)
     try:
         for ep, payload, check_key in [
@@ -907,7 +910,8 @@ def _run_all_tests_impl():
 
     # 37. Test Bugfix #1 (DPI Awareness safe import) & Bugfix #2 (paste_api_key.py clean CLI)
     from vision.dpi import enable_windows_dpi_awareness
-    assert enable_windows_dpi_awareness() is False  # non-Windows safe no-op
+    dpi_ok = enable_windows_dpi_awareness()
+    assert (dpi_ok is False) if platform.system() != "Windows" else isinstance(dpi_ok, bool)
     proj_root = Path(__file__).resolve().parent.parent
     bat6 = (proj_root / "6-Dan-API-Key-Tu-Clipboard.bat").read_text(encoding="utf-8")
     assert "paste_api_key.py" in bat6 and "Get-Clipboard" not in bat6

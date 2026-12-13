@@ -137,6 +137,14 @@ def build_pyinstaller_cmd(variant: str = "full", noconsole: bool = False) -> Lis
 
 
 def main() -> int:
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     ap = argparse.ArgumentParser(description="Đóng gói TFT-AI-Pro v11 thành file .exe độc lập")
     ap.add_argument("--variant", choices=["full", "lite", "both"], default="full")
     ap.add_argument("--noconsole", action="store_true", help="Ẩn cửa sổ CMD khi mở .exe")
@@ -144,12 +152,13 @@ def main() -> int:
     args = ap.parse_args()
 
     variants = ["lite", "full"] if args.variant == "both" else [args.variant]
+    sub_env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     for v in variants:
         cmd = build_pyinstaller_cmd(variant=v, noconsole=args.noconsole)
         print(f"\n=== ĐANG ĐÓNG GÓI PHIÊN BẢN: {v.upper()} ===")
         print("Lệnh:", " ".join(cmd))
         if not args.print_only:
-            rc = subprocess.call(cmd, cwd=str(BASE_DIR))
+            rc = subprocess.call(cmd, cwd=str(BASE_DIR), env=sub_env)
             if rc != 0:
                 print(f"[LỖI] Đóng gói bản {v.upper()} thất bại (exit code {rc}).")
                 return rc

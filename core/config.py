@@ -33,7 +33,7 @@ def _resolve_dirs(
     executable: Optional[str] = None,
     env: Optional[Dict[str, str]] = None,
 ) -> Tuple[Path, Path, Path]:
-    """Trả về (BASE_DIR, BUNDLE_DATA_DIR, DATA_DIR) an toàn cho cả mã nguồn, PyInstaller --onefile và Android APK.
+    r"""Trả về (BASE_DIR, BUNDLE_DATA_DIR, DATA_DIR) an toàn cho cả mã nguồn, PyInstaller --onefile và Android APK.
 
     - Nếu có biến môi trường `TFT_AI_DATA_DIR` (Android Chaquopy / người dùng chỉ định) -> dùng thư mục đó.
     - Nếu chạy từ file `.exe` đóng gói `--onefile` (`sys.frozen`) -> ưu tiên thư mục `data/` nằm cạnh file `.exe`
@@ -92,6 +92,25 @@ def seed_data_dir(bundle_data_dir: Optional[Path] = None, data_dir: Optional[Pat
     return copied
 
 
+def ensure_utf8_stdio() -> None:
+    """Đảm bảo stdout/stderr luôn hỗ trợ in tiếng Việt UTF-8 trên Windows CMD/PowerShell/EXE (kể cả cp1252 và --noconsole)."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            ctypes.windll.kernel32.SetConsoleOutputCP(65001)
+            ctypes.windll.kernel32.SetConsoleCP(65001)
+        except Exception:
+            pass
+    for stream_name in ("stdout", "stderr"):
+        stream = getattr(sys, stream_name, None)
+        if stream is not None and hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
+ensure_utf8_stdio()
 BASE_DIR, BUNDLE_DATA_DIR, DATA_DIR = _resolve_dirs()
 seed_data_dir(BUNDLE_DATA_DIR, DATA_DIR)
 CONFIG_FILE = DATA_DIR / "config.json"
