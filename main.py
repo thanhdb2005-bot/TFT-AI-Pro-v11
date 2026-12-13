@@ -74,16 +74,6 @@ def main():
             from vision.asset_downloader import DataDragonAssetManager
             DataDragonAssetManager().sync(target_set=cfg.get("tft_set"))
         return
-    # Patch Watcher: tự kiểm tra bản vá mới từ Riot Data Dragon khi khởi động
-    try:
-        pw = meta.check_new_patch()
-        if pw.get("has_update") or meta.is_stale():
-            if pw.get("has_update"):
-                print(f"[Patch Watcher] Phát hiện bản vá mới ({meta.patch} -> {pw['latest_patch']})! Đang tự đồng bộ Meta...")
-            meta.refresh()
-    except Exception:
-        pass
-
     brain = TFTBrain(cfg, meta=meta)
     agent = TFTAgent(cfg, brain=brain, dry_run=args.dry_run)
 
@@ -102,11 +92,12 @@ def main():
     cv_ok = bool(agent.reader.matcher and agent.reader.matcher.is_ready())
     c_cnt = len(agent.reader.matcher.bank.champions) if agent.reader.matcher else 0
     i_cnt = len(agent.reader.matcher.bank.items) if agent.reader.matcher else 0
-    print(f"  OpenCV   : {'Sẵn sàng' if cv_ok else 'Chưa tải icon'} ({c_cnt} tướng, {i_cnt} trang bị)")
+    print(f"  OpenCV   : {'Sẵn sàng' if cv_ok else 'Đang tự động tải nền...'} ({c_cnt} tướng, {i_cnt} trang bị)")
     print(f"  Bộ não   : {cfg.get('brain_preset', 'apex_gemini')} | Fast={cfg.get('llm_fast_model', '-')} | Smart Vision={cfg.get('llm_smart_model', '-')}")
     print(f"  Web HUD  : {url}")
     print(f"============================================================")
 
+    agent.start_startup_sync_async()
     agent.start_background()
 
     # Kích hoạt phím tắt toàn cục trên Windows (F6 Vision | F7 Đổi chế độ | F8 Dừng | F9 Tạm dừng)
@@ -125,10 +116,11 @@ def main():
         hk_mgr.start()
 
     if platform.system() == "Windows" and not args.no_overlay and cfg.get("enable_windows_overlay", True):
-        try:
-            webbrowser.open(url)
-        except Exception:
-            pass
+        if cfg.get("auto_open_browser", False):
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
         from ui.windows_overlay import WindowsOverlay
         WindowsOverlay(agent, opacity=float(cfg.get("overlay_opacity", 0.90))).run()
         if hk_mgr:
@@ -136,7 +128,7 @@ def main():
         agent.stop()
     else:
         try:
-            if platform.system() == "Windows":
+            if platform.system() == "Windows" and (args.no_overlay or not cfg.get("enable_windows_overlay", True) or cfg.get("auto_open_browser", False)):
                 webbrowser.open(url)
             while True:
                 time.sleep(1.0)

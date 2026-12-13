@@ -2,7 +2,7 @@
 ; Truoc khi bien dich file .iss nay, hay chay 8-Dong-goi-EXE.bat de tao dist\TFT-AI-Pro-v11-Full.exe
 
 #define MyAppName "TFT-AI-Pro v11 (Vanguard-Safe)"
-#define MyAppVersion "11.0.0"
+#define MyAppVersion "11.1.0"
 #define MyAppPublisher "TFT-AI-Pro"
 #define MyAppExeName "TFT-AI-Pro-v11-Full.exe"
 

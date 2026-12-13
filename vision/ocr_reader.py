@@ -30,7 +30,17 @@ class OCREngine:
         self._rapid = None
         if RapidOCR is not None:
             try:
-                self._rapid = RapidOCR()
+                self._rapid = RapidOCR(
+                    det_limit_type="max",
+                    det_limit_side_len=384,
+                    use_cls=False,
+                    intra_op_num_threads=2,
+                )
+            except TypeError:
+                try:
+                    self._rapid = RapidOCR()
+                except Exception:
+                    self._rapid = None
             except Exception:
                 self._rapid = None
 
@@ -39,7 +49,11 @@ class OCREngine:
             return ""
         if self._rapid is not None and np is not None:
             try:
-                arr = np.array(pil_img)
+                img_in = pil_img
+                if hasattr(img_in, "size") and hasattr(img_in, "resize"):
+                    if img_in.height < 46 and img_in.width < 400:
+                        img_in = img_in.resize((max(1, img_in.width * 2), max(1, img_in.height * 2)))
+                arr = np.array(img_in)
                 res, _ = self._rapid(arr)
                 if res:
                     return " ".join(str(line[1]) for line in res if len(line) >= 2).strip()
@@ -73,21 +87,40 @@ class ScreenReader:
         self._aug_vocab = list(meta.augments.keys())
 
     def fuzzy_match(self, raw: str, vocab: List[str], cutoff: float = 0.62) -> str:
-        text = re.sub(r"[^A-Za-z0-9'\-\sÀ-ỹ]", " ", raw or "").strip()
-        if not text:
-            return ""
-        norm = self.meta.normalize_name(text)
-        if norm in vocab:
-            return norm
+        raw_str = raw or ""
+        lines = raw_str.splitlines()
+        first_line = lines[0] if lines else raw_str
+        candidates = [first_line] if first_line == raw_str else [first_line, raw_str]
+
         low_map = {v.lower(): v for v in vocab}
-        # Khớp trực tiếp chuỗi con
-        for k, v in low_map.items():
-            if len(k) >= 3 and k in text.lower():
-                return v
-        # Khớp mờ sửa lỗi OCR (vd "Ekk0" -> "Ekko", "Qiyanna" -> "Qiyana")
-        matches = difflib.get_close_matches(text.lower(), list(low_map.keys()), n=1, cutoff=cutoff)
-        if matches:
-            return low_map[matches[0]]
+        compact_map = {re.sub(r"['.\-\s]+", "", v.lower()): v for v in vocab}
+        for vi_k, en_v in getattr(self.meta, "vi_to_en", {}).items():
+            if en_v in vocab and len(vi_k) >= 3:
+                low_map.setdefault(vi_k.lower(), en_v)
+                compact_map.setdefault(re.sub(r"['.\-\s]+", "", vi_k.lower()), en_v)
+
+        for cand in candidates:
+            text = re.sub(r"[^A-Za-z0-9'\-\sÀ-ỹ]", " ", cand).strip()
+            if not text:
+                continue
+            norm = self.meta.normalize_name(text)
+            if norm in vocab:
+                return norm
+            t_low = text.lower()
+            t_compact = re.sub(r"['.\-\s]+", "", t_low)
+            if t_compact in compact_map:
+                return compact_map[t_compact]
+            # Khớp trực tiếp chuỗi con
+            for k, v in low_map.items():
+                if len(k) >= 3 and k in t_low:
+                    return v
+            # Khớp mờ sửa lỗi OCR (vd "Ekk0" -> "Ekko", "Qiyanna" -> "Qiyana")
+            matches = difflib.get_close_matches(t_low, list(low_map.keys()), n=1, cutoff=cutoff)
+            if matches:
+                return low_map[matches[0]]
+            c_matches = difflib.get_close_matches(t_compact, list(compact_map.keys()), n=1, cutoff=cutoff)
+            if c_matches:
+                return compact_map[c_matches[0]]
         return ""
 
     def _parse_int(self, text: str, default: int, lo: int = 0, hi: int = 999) -> int:
@@ -103,8 +136,6 @@ class ScreenReader:
         if m:
             return f"{m.group(1)}-{m.group(2)}"
         return default
-
-
 
     def parse_traits_text(self, text: str) -> Dict[str, int]:
         """Phân tích văn bản OCR bảng Tộc/Hệ bên trái (vd '5 K/DA', 'True Damage 3', '2/4 Bruiser') -> {trait: count}."""
@@ -152,6 +183,9 @@ class ScreenReader:
 
     def read_state(self, screenshot, prev_state: Optional[GameState] = None) -> GameState:
         """Đọc các vùng thông tin chính từ ảnh chụp màn hình game."""
+        self._unit_vocab = list(self.meta.unit_costs.keys())
+        self._aug_vocab = list(self.meta.augments.keys())
+
         state = GameState(
             stage=prev_state.stage if prev_state else "2-1",
             level=prev_state.level if prev_state else 4,
@@ -167,7 +201,7 @@ class ScreenReader:
             traits=dict(prev_state.traits) if prev_state else {},
             encounter_text=prev_state.encounter_text if prev_state else "",
         )
-        if screenshot is None or not hasattr(screenshot, 'size') or not hasattr(screenshot, 'crop'):
+        if screenshot is None or not hasattr(screenshot, "size") or not hasattr(screenshot, "crop"):
             return state
 
         w, h = screenshot.size
@@ -188,43 +222,7 @@ class ScreenReader:
         state.max_units = state.level
         state.hp = self._parse_int(crop_text("hp"), state.hp, 0, 130)
 
-        # Kiểm tra xem có đang ở màn hình chọn 3 Lõi công nghệ không (qua OCR + nhận diện nút Roll lõi vàng bên dưới thẻ)
-        aug_opts: List[AugmentOption] = []
-        raw_aug_texts: List[str] = []
-        for idx in range(3):
-            t = crop_text(f"augment_{idx}")
-            raw_aug_texts.append(t)
-            matched_aug = self.fuzzy_match(t, self._aug_vocab, cutoff=0.58)
-            if matched_aug:
-                ainfo = self.meta.augments.get(matched_aug, {})
-                aug_opts.append(AugmentOption(
-                    index=idx + 1,
-                    name=matched_aug,
-                    description=t[:140],
-                    tier_overall=str(ainfo.get("tier") or ""),
-                    avg_place=ainfo.get("avg_place"),
-                ))
-
-        # Phát hiện dấu hiệu màn hình Lõi bằng màu nút reroll vàng hoặc chữ dài trên 3 thẻ (ngay cả khi tên lõi mới chưa có trong từ điển)
-        has_aug_ui = self._detect_augment_reroll_buttons(screenshot)
-        if len(aug_opts) >= 2 or has_aug_ui:
-            if len(aug_opts) < 3:
-                existing_idx = {a.index for a in aug_opts}
-                for idx in range(3):
-                    if (idx + 1) not in existing_idx:
-                        raw_clean = re.sub(r"\s+", " ", raw_aug_texts[idx]).strip()
-                        guess_name = raw_clean.split("  ")[0][:36] if raw_clean else f"Lõi #{idx + 1} (Đọc bằng Vision)"
-                        aug_opts.append(AugmentOption(
-                            index=idx + 1,
-                            name=guess_name,
-                            description=raw_clean[:140],
-                        ))
-                aug_opts.sort(key=lambda x: x.index)
-            state.phase = "augment"
-            state.augment_choices = aug_opts
-            return state
-
-        # Đọc 5 ô Shop
+        # Đọc 5 ô Shop bằng OCR trước, rồi bổ sung ngay bằng OpenCV trước khi phân loại vòng đời
         shop_slots: List[ShopSlot] = []
         for i in range(5):
             stxt = crop_text(f"shop_{i}")
@@ -232,6 +230,55 @@ class ScreenReader:
             if uname:
                 shop_slots.append(ShopSlot(slot=i, name=uname, cost=self.meta.unit_cost(uname)))
         state.shop = shop_slots
+
+        matcher_bgr = None
+        did_pre_shop = False
+        if self.matcher is not None and self.matcher.is_ready() and hasattr(self.matcher, "enrich_shop_and_items"):
+            try:
+                from .template_matcher import _pil_to_bgr
+                matcher_bgr = _pil_to_bgr(screenshot)
+                state = self.matcher.enrich_shop_and_items(screenshot, state, bgr=matcher_bgr)
+                shop_slots = list(state.shop)
+                did_pre_shop = True
+            except Exception:
+                pass
+
+        # Chỉ OCR 3 thẻ Lõi công nghệ khi phát hiện nút roll lõi vàng HOẶC ở vòng chọn lõi khi shop trống
+        aug_opts: List[AugmentOption] = []
+        has_aug_ui = self._detect_augment_reroll_buttons(screenshot)
+        if has_aug_ui or (not shop_slots and new_stage in ("2-1", "3-2", "4-2")):
+            raw_aug_texts: List[str] = []
+            for idx in range(3):
+                t = crop_text(f"augment_{idx}")
+                raw_aug_texts.append(t)
+                matched_aug = self.fuzzy_match(t, self._aug_vocab, cutoff=0.58)
+                if matched_aug:
+                    ainfo = self.meta.augments.get(matched_aug, {})
+                    aug_opts.append(AugmentOption(
+                        index=idx + 1,
+                        name=matched_aug,
+                        description=t[:140],
+                        tier_overall=str(ainfo.get("tier") or ""),
+                        avg_place=ainfo.get("avg_place"),
+                    ))
+
+            if len(aug_opts) >= 2 or has_aug_ui:
+                if len(aug_opts) < 3:
+                    existing_idx = {a.index for a in aug_opts}
+                    for idx in range(3):
+                        if (idx + 1) not in existing_idx:
+                            raw_clean = re.sub(r"\s+", " ", raw_aug_texts[idx]).strip()
+                            guess_name = raw_clean.split("  ")[0][:36] if raw_clean else f"Lõi #{idx + 1} (Đọc bằng Vision)"
+                            aug_opts.append(AugmentOption(
+                                index=idx + 1,
+                                name=guess_name,
+                                description=raw_clean[:140],
+                            ))
+                    aug_opts.sort(key=lambda x: x.index)
+                state.phase = "augment"
+                state.augment_choices = aug_opts
+                return state
+
         # Đọc nhanh vùng trung tâm nếu không thấy shop để nhận diện Accept / Victory / Play Again / Carousel
         center_txt = ""
         if not shop_slots:
@@ -252,8 +299,13 @@ class ScreenReader:
             if parsed_tr:
                 state.traits = parsed_tr
 
-        # Đọc banner Opening Encounter ở đầu trận (1-x / 2-1) nếu chưa phát hiện (Fix #6b)
-        if not state.encounter_text and state.stage_num <= 2 and "encounter_banner" in self.coords.data.get("ocr_regions", {}):
+        # Đọc banner Opening Encounter ở đầu trận (vòng 1-x / 2-1, 2-2) nếu chưa phát hiện
+        if (
+            not state.encounter_text
+            and state.stage_num <= 2
+            and state.round_num <= 2
+            and "encounter_banner" in self.coords.data.get("ocr_regions", {})
+        ):
             enc_txt = crop_text("encounter_banner")
             if enc_txt:
                 state.encounter_text = enc_txt[:160]
@@ -261,7 +313,16 @@ class ScreenReader:
         # Kết hợp nhận diện ảnh OpenCV (bàn đấu 4x7, hàng chờ 9 ô, kho trang bị 10 ô, chân dung Shop)
         if self.matcher is not None and self.matcher.is_ready():
             try:
-                state = self.matcher.enrich_state(screenshot, state, prev_state=prev_state)
+                if did_pre_shop:
+                    state = self.matcher.enrich_state(
+                        screenshot,
+                        state,
+                        prev_state=prev_state,
+                        include_shop_items=False,
+                        bgr=matcher_bgr,
+                    )
+                else:
+                    state = self.matcher.enrich_state(screenshot, state, prev_state=prev_state)
             except Exception:
                 pass
         return state

@@ -4,8 +4,9 @@ from typing import Any, Dict, List, Optional
 
 from .memory import MatchMemory
 from .meta_fetcher import MetaHub
-from .models import GameState, RoundPlan
+from .models import GameState, RoundPlan, ShopSlot
 from .state_ledger import StateLedger
+from .tactical_engine import TacticalEngine
 
 
 def merge_and_validate(
@@ -67,7 +68,47 @@ def merge_and_validate(
     if v_notes:
         plan.vision_notes = v_notes[:240]
     v_patch = llm_json.get("vision_patch")
+    rebuilt: Optional[RoundPlan] = None
     if isinstance(v_patch, dict):
+        ledger = StateLedger(meta)
+        l_notes = ledger.reconcile_vision_patch(state, v_patch)
+        s_notes = ledger.consolidate_star_ups(state)
+        for note in l_notes + s_notes:
+            plan.warnings.append(note)
+
+        if l_notes or s_notes:
+            rebuilt = TacticalEngine(meta, config).build_plan(state, memory)
+            board_changed = (
+                rebuilt.target_comp != tactical.target_comp
+                or not plan.positions
+                or any("tướng trên sàn" in n for n in l_notes)
+                or bool(s_notes)
+            )
+            plan.target_comp = rebuilt.target_comp
+            plan.pivot_options = list(rebuilt.pivot_options)
+            plan.items_to_craft = list(rebuilt.items_to_craft)
+            plan.items_map = dict(rebuilt.items_map)
+            if board_changed:
+                plan.front = list(rebuilt.front)
+                plan.positions = dict(rebuilt.positions)
+            else:
+                for k, v in rebuilt.positions.items():
+                    plan.positions.setdefault(k, v)
+            plan.shop_highlights = dict(rebuilt.shop_highlights)
+            plan.roll_odds = dict(rebuilt.roll_odds)
+            plan.interest_plan = dict(rebuilt.interest_plan)
+            plan.xp_plan = dict(rebuilt.xp_plan)
+            plan.board_strength = dict(rebuilt.board_strength)
+            plan.roadmap = dict(rebuilt.roadmap)
+            plan.item_utility = dict(rebuilt.item_utility)
+            plan.use_consumables = list(rebuilt.use_consumables)
+            plan.action = rebuilt.action
+            plan.roll_budget = rebuilt.roll_budget
+            if not memory.locked_carry:
+                plan.carry = rebuilt.carry
+            if not tactical.buy and rebuilt.buy:
+                plan.buy = list(rebuilt.buy)
+
         eside = str(v_patch.get("enemy_carry_side") or "").strip().lower()
         if eside in ("left", "right"):
             state.enemy_carry_side = eside
@@ -77,10 +118,6 @@ def merge_and_validate(
                 if (eside == "right" and c >= 4) or (eside == "left" and c <= 2):
                     plan.positions[plan.carry] = [r, 6 - c]
                     plan.warnings.append(f"Vision: Đã đổi góc {plan.carry} sang cột {6 - c} để né carry địch bên {eside}.")
-        ledger = StateLedger(meta)
-        for l_note in ledger.reconcile_vision_patch(state, v_patch):
-            plan.warnings.append(l_note)
-        ledger.consolidate_star_ups(state)
 
     # 1. Kiểm duyệt chọn Lõi công nghệ & quyết định Roll Lõi (Augment Vision + Reroll)
     if state.phase == "augment" or "pick" in llm_json or "reroll" in llm_json:
@@ -111,29 +148,39 @@ def merge_and_validate(
         return plan
 
     # 2. Kiểm duyệt hành động kinh tế (save | level | roll)
+    eff_tactical_action = rebuilt.action if rebuilt is not None else tactical.action
     llm_act = str(llm_json.get("action") or "").strip().lower()
     if llm_act in ("save", "level", "roll"):
         # Không cho LLM giữ tiền 'save' khi máu đã rơi vào vùng nguy hiểm chết ngay
         panic_hp = int(config.get("panic_hp_threshold", 32))
-        if state.hp <= panic_hp and llm_act == "save" and tactical.action == "roll":
+        if state.hp <= panic_hp and llm_act == "save" and eff_tactical_action == "roll":
             plan.warnings.append("Validator: Chặn LLM chọn 'save' vì máu nguy hiểm, ép 'roll' cứu top.")
         else:
             plan.action = llm_act
             if llm_act == "roll" and plan.roll_budget <= 0:
                 plan.roll_budget = max(4, state.gold - 30 if state.hp > 45 else state.gold)
 
-    # 3. Kiểm duyệt danh sách MUA: chỉ cho phép mua tướng thực sự có trong Shop và đủ vàng
+    # 3. Kiểm duyệt danh sách MUA: chỉ cho phép mua tướng thực sự có trong Shop và đủ vàng (hỗ trợ shop từ Vision-LLM khi OCR trống)
     shop_avail = {meta.normalize_name(s.name): (s.cost or meta.unit_cost(s.name)) for s in state.available_shop()}
+    tactical_buy = rebuilt.buy if rebuilt is not None else tactical.buy
     if isinstance(llm_json.get("buy"), list):
         valid_buy: List[str] = []
         gold_left = state.gold
+        allow_vision_shop = (not shop_avail) and isinstance(v_patch, dict)
         for raw_u in llm_json["buy"]:
             u = meta.normalize_name(str(raw_u))
             if u in shop_avail and gold_left >= shop_avail[u]:
                 valid_buy.append(u)
                 gold_left -= shop_avail[u]
+            elif allow_vision_shop and u in meta.unit_costs:
+                ucost = meta.unit_cost(u)
+                if gold_left >= ucost:
+                    valid_buy.append(u)
+                    gold_left -= ucost
+                    if len(state.shop) < 5:
+                        state.shop.append(ShopSlot(slot=len(state.shop), name=u, cost=ucost))
         # Luôn giữ thêm tướng core đang có trong shop mà LLM bỏ sót
-        for u in tactical.buy:
+        for u in tactical_buy:
             if u not in valid_buy and u in shop_avail and gold_left >= shop_avail[u]:
                 valid_buy.append(u)
                 gold_left -= shop_avail[u]

@@ -102,7 +102,7 @@ class ClickThroughOverlay:
         if rect is None:
             self.win.withdraw()
             return
-        if self.agent.cfg.get("pause_on_alt_tab", True) and tracker and not tracker.is_game_focused():
+        if self.agent.cfg.get("pause_on_alt_tab", True) and tracker and not tracker.is_game_or_overlay_focused():
             self.win.withdraw()
             return
 
@@ -139,10 +139,10 @@ class ClickThroughOverlay:
         sub_line = f"⚔️ Gặp tới: {', '.join(nxt_ops)}" if nxt_ops else ""
         if xp_sum:
             sub_line = f"{xp_sum}   |   {sub_line}" if sub_line else xp_sum
-        if sub_line and st.phase == "planning":
+        if sub_line and st.phase in ("planning", "combat"):
             c.create_rectangle(cx_top - 340, 30, cx_top + 340, 50, fill="#0f172a", outline="#1e3a5f", width=1)
             c.create_text(cx_top, 40, text=sub_line[:100], fill="#bae6fd", font=("Segoe UI", 8, "bold"))
-        if (int_tip or odds_sum) and st.phase == "planning":
+        if (int_tip or odds_sum) and st.phase in ("planning", "combat"):
             txt3 = f"💰 {int_tip}" if int_tip else f"🎲 {odds_sum}"
             c.create_rectangle(cx_top - 320, 52, cx_top + 320, 71, fill="#0f172a", outline="#0284c7", width=1)
             c.create_text(cx_top, 61, text=txt3[:96], fill="#fde68a" if int_tip else "#7dd3fc", font=("Segoe UI", 8))
@@ -185,7 +185,7 @@ class ClickThroughOverlay:
             return
 
         # 4. Phân cấp 4 màu thẻ Shop + nhãn bể tướng còn lại (`7/10`) trên CẢ 5 ô Shop!
-        if st.phase == "planning":
+        if st.phase in ("planning", "combat"):
             box_w = int(rect.width * 0.050)
             box_h_top = int(rect.height * 0.068)
             box_h_bot = int(rect.height * 0.048)
@@ -210,7 +210,7 @@ class ClickThroughOverlay:
                     c.create_text(x2 - 21, y1 - 10, text=ptxt, fill=pcol, font=("Segoe UI", 8, "bold"))
 
         # 5. Ô đặc biệt Beach Pop / Manager Spotlight Hex & Lưới 4x7 gợi ý xếp quân
-        if st.phase == "planning":
+        if st.phase in ("planning", "combat"):
             spotlights = list(st.special_hexes or self.agent.brain.tactical.set19.spotlight_hexes or [])
             rad = max(14, int(rect.height * 0.019))
             for sr, sc in spotlights:

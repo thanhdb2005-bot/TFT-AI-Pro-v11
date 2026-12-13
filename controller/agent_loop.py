@@ -92,6 +92,7 @@ class TFTAgent:
         self._loot_tables_cache: Optional[Dict[str, Any]] = None
         self.action_logs: List[str] = []
         self._last_acted_stage: str = ""
+        self.syncing_status: str = ""
         self._lock = threading.Lock()
 
     def _emit_log(self, msg: str) -> None:
@@ -160,6 +161,41 @@ class TFTAgent:
     def stop(self) -> None:
         self._stop_ev.set()
         self._emit_log("Đã kích hoạt DỪNG KHẨN CẤP.")
+
+    def start_startup_sync_async(self) -> None:
+        """Đồng bộ Meta + tải bộ icon Data Dragon ở luồng nền khi khởi động (không chặn mở cửa sổ HUD)."""
+        def _worker():
+            try:
+                pw = {}
+                try:
+                    pw = self.brain.meta.check_new_patch()
+                except Exception:
+                    pw = {}
+                if pw.get("has_update") or self.brain.meta.is_stale():
+                    self.syncing_status = "Đang đồng bộ dữ liệu Meta mùa mới..."
+                    if pw.get("has_update"):
+                        self._emit_log(
+                            f"[Patch Watcher] Phát hiện bản vá mới ({self.brain.meta.patch} -> {pw.get('latest_patch')})! Đang tự đồng bộ Meta..."
+                        )
+                    self.brain.meta.refresh(log=self._emit_log)
+                    self.brain.planner.load()
+                    self.brain.planner.register_units(list(self.brain.meta.unit_costs.keys()))
+
+                if (
+                    self.cfg.get("auto_sync_assets", True)
+                    and self.reader
+                    and self.reader.matcher is not None
+                    and not self.reader.matcher.is_ready()
+                ):
+                    self.syncing_status = "Đang tải bộ Icon Tướng & Trang bị Riot..."
+                    self.sync_assets(force=False)
+                    self.brain.clear_cache()
+            except Exception as exc:
+                self._emit_log(f"[Startup Sync] Lỗi đồng bộ nền: {exc}")
+            finally:
+                self.syncing_status = ""
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def start_background(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -682,8 +718,10 @@ class TFTAgent:
                     if self.scouter.should_auto_scout(st) and self.driver.can_act():
                         self.last_scout_summary = self.scouter.scout_now(st)
 
-                    # Hỗ trợ thêm pha 'carousel' cho Carousel Vision (mỗi vòng X-4 chỉ gọi 1 lần)
-                    if st.phase in ("planning", "augment", "carousel", "accept", "ended", "lobby"):
+                    # Hỗ trợ pha 'carousel' và giữ cố vấn cập nhật ngay cả trong pha 'combat' (tránh đứng HUD khi OCR sót thẻ Shop)
+                    if st.phase in ("planning", "augment", "carousel", "accept", "ended", "lobby") or (
+                        self.mode == "advisor" and st.phase == "combat"
+                    ):
                         self.step_with_state(st, screenshot=img)
                     else:
                         with self._lock:
@@ -812,16 +850,23 @@ class TFTAgent:
         plan = self.step_with_state(st, screenshot=frame, force_smart=force_smart)
         return {"ok": True, "bytes": len(raw_jpeg), "analyzed": True, "plan": plan.to_compatible_json()}
 
-    def paste_key_from_clipboard(self) -> Dict[str, Any]:
-        """Dán nhanh API Key từ Clipboard trên Windows ngay trong bản .exe độc lập (không cần chạy file .bat rời)."""
-        from tools.paste_api_key import read_clipboard
+    def set_api_key(self, raw_key: str) -> Dict[str, Any]:
+        """Lưu API Key mới, xóa cache State-Diff và áp dụng ngay cho Vision-LLM."""
         from core.config import save_config
-        key = read_clipboard()
-        if not key or len(key) < 20 or " " in key or "\n" in key:
-            return {"ok": False, "error": "Clipboard chưa có API Key hợp lệ."}
+        key = (raw_key or "").strip()
+        if not key or len(key) < 20 or " " in key or "\n" in key or "\r" in key:
+            return {"ok": False, "error": "API Key không hợp lệ (quá ngắn hoặc chứa khoảng trắng)."}
         self.cfg["llm_api_key"] = key
         save_config(self.cfg)
         self.brain.clear_cache()
         masked = f"{key[:4]}...{key[-4:]}"
-        self._emit_log(f"Đã dán API Key mới từ Clipboard ({masked}).")
+        self._emit_log(f"Đã lưu API Key mới ({masked}) — sẵn sàng Vision-LLM.")
         return {"ok": True, "masked": masked}
+
+    def paste_key_from_clipboard(self) -> Dict[str, Any]:
+        """Dán nhanh API Key từ Clipboard trên Windows ngay trong bản .exe độc lập (không cần chạy file .bat rời)."""
+        from tools.paste_api_key import read_clipboard
+        key = read_clipboard()
+        if not key:
+            return {"ok": False, "error": "Clipboard đang trống hoặc chưa có API Key hợp lệ."}
+        return self.set_api_key(key)

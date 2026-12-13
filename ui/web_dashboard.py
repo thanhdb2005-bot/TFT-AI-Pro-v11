@@ -723,6 +723,8 @@ def start_web_dashboard(agent, host: str = "127.0.0.1", port: int = 8787) -> Thr
                         "cv_items": len(agent.reader.matcher.bank.items) if (agent.reader and agent.reader.matcher) else 0,
                         "brain_preset": agent.cfg.get("brain_preset", "apex_gemini"),
                         "has_api_key": bool((agent.cfg.get("llm_api_key") or "").strip()),
+                        "syncing_status": getattr(agent, "syncing_status", ""),
+                        "black_frame": bool(getattr(agent.capture, "last_black_frame", False)),
                         "augment_names": sorted(agent.brain.meta.augments.keys())[:250],
                         "history": agent.history.summary(),
                         "debug_snapshots": agent.debug_snaps.count(),

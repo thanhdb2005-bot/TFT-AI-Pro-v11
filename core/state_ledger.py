@@ -4,10 +4,11 @@ Kết hợp lớp đọc 2D siêu nhanh (Shop, Kho đồ, Vàng, Cấp, Tộc/H�
 """
 
 from collections import Counter
+import re
 from typing import Any, Dict, List
 
 from .meta_fetcher import MetaHub
-from .models import GameState, UnitState
+from .models import GameState, ShopSlot, UnitState
 
 
 class StateLedger:
@@ -21,10 +22,71 @@ class StateLedger:
         self.vision_board_updates = 0
 
     def reconcile_vision_patch(self, state: GameState, v_patch: Dict[str, Any]) -> List[str]:
-        """Hợp nhất quan sát trực tiếp từ Vision-LLM (`observed_board`, `observed_items`) vào GameState."""
+        """Hợp nhất quan sát trực tiếp từ Vision-LLM (`stage`, `gold`, `level`, `hp`, `observed_shop`, `observed_board`, `observed_bench`, `observed_items`) vào GameState."""
         notes: List[str] = []
         if not isinstance(v_patch, dict):
             return notes
+
+        # 0. Hiệu chỉnh thông số HUD cơ bản nếu OCR đọc trượt
+        raw_stage = str(v_patch.get("stage") or "").strip()
+        if raw_stage and re.match(r"^[1-7]-[1-7]$", raw_stage) and raw_stage != state.stage:
+            state.stage = raw_stage
+            notes.append(f"StateLedger: Vision cập nhật vòng {raw_stage}.")
+
+        for field_nm, lo, hi in (("level", 1, 11), ("gold", 0, 250), ("hp", 1, 130)):
+            if field_nm in v_patch and v_patch[field_nm] is not None:
+                try:
+                    val = int(v_patch[field_nm])
+                    if lo <= val <= hi and val != getattr(state, field_nm):
+                        setattr(state, field_nm, val)
+                        if field_nm == "level":
+                            state.max_units = val
+                        notes.append(f"StateLedger: Vision cập nhật {field_nm}={val}.")
+                except Exception:
+                    pass
+
+        # 0b. Hợp nhất observed_shop nếu OCR/OpenCV chưa đọc được Shop
+        obs_shop = v_patch.get("observed_shop")
+        if isinstance(obs_shop, list) and obs_shop and not state.shop:
+            parsed_shop: List[ShopSlot] = []
+            for idx_s, raw_s in enumerate(obs_shop[:5]):
+                nm = self.meta.normalize_name(str(raw_s).strip())
+                if nm:
+                    parsed_shop.append(ShopSlot(slot=idx_s, name=nm, cost=self.meta.unit_cost(nm)))
+            if parsed_shop:
+                state.shop = parsed_shop
+                notes.append(f"StateLedger: Đã bổ sung {len(parsed_shop)} thẻ Shop từ Vision-LLM.")
+
+        # 0c. Hợp nhất observed_bench nếu OCR/OpenCV chưa đọc được Hàng chờ
+        obs_bench = v_patch.get("observed_bench")
+        if isinstance(obs_bench, list) and obs_bench and not state.bench:
+            parsed_bench: List[UnitState] = []
+            for idx_b, entry in enumerate(obs_bench[:9]):
+                raw_name = ""
+                stars = 1
+                items: List[str] = []
+                if isinstance(entry, str):
+                    raw_name = entry.strip()
+                elif isinstance(entry, dict):
+                    raw_name = str(entry.get("name") or entry.get("unit") or "").strip()
+                    try:
+                        stars = max(1, min(3, int(entry.get("stars", 1))))
+                    except Exception:
+                        stars = 1
+                    if isinstance(entry.get("items"), list):
+                        items = [self.meta.normalize_name(str(x)) for x in entry["items"] if str(x).strip()]
+                nm = self.meta.normalize_name(raw_name)
+                if nm:
+                    parsed_bench.append(UnitState(
+                        name=nm,
+                        stars=stars,
+                        cost=self.meta.unit_cost(nm),
+                        items=items,
+                        slot=idx_b,
+                    ))
+            if parsed_bench:
+                state.bench = parsed_bench
+                notes.append(f"StateLedger: Đã bổ sung {len(parsed_bench)} tướng hàng chờ từ Vision-LLM.")
 
         # 1. Hợp nhất observed_board (Fix #5: trước đây bị vứt bỏ!)
         obs_board = v_patch.get("observed_board")

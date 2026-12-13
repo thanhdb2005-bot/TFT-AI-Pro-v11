@@ -69,9 +69,13 @@ def build_rag_prompt(
     vision_instruction = ""
     if has_image:
         vision_instruction = (
-            '\nĐÍNH KÈM ẢNH MÀN HÌNH THẬT: Quan sát trực tiếp ảnh để xác minh tướng 3D, sao, đồ đang lắp, tộc/hệ bên trái và bên đứng carry địch. '
-            'Bổ sung thêm trường tùy chọn trong JSON: "vision_notes": "tóm tắt 1 câu những gì thấy khác/quan trọng trên ảnh", '
-            '"vision_patch": {"enemy_carry_side": "left|right|unknown", "observed_board": ["tên tướng"], "observed_items": ["tên đồ"]}.\n'
+            '\nĐÍNH KÈM ẢNH MÀN HÌNH THẬT: Quan sát trực tiếp ảnh để xác minh vòng (stage), cấp (level), vàng (gold), máu (hp), '
+            '5 ô shop (observed_shop), tướng trên sàn (observed_board), hàng chờ (observed_bench), mảnh đồ/trang bị chờ (observed_items), '
+            'bảng tộc/hệ bên trái và bên đứng carry địch. '
+            'Bổ sung thêm trường trong JSON: "vision_notes": "tóm tắt 1 câu những gì thấy khác/quan trọng trên ảnh", '
+            '"vision_patch": {"stage": "vd 3-2", "level": 6, "gold": 32, "hp": 78, "enemy_carry_side": "left|right|unknown", '
+            '"observed_shop": ["5 tướng trong shop"], "observed_board": ["tướng trên sàn"], '
+            '"observed_bench": ["tướng hàng chờ"], "observed_items": ["mảnh đồ/trang bị chờ"]}.\n'
         )
 
     if state.phase == "augment" and state.augment_choices:
@@ -148,6 +152,12 @@ def extract_think_and_json(text: str) -> Tuple[str, Optional[Dict[str, Any]]]:
 def _is_gemini3_or_newer(model_name: str) -> bool:
     low = (model_name or "").lower()
     return any(tok in low for tok in ("gemini-3", "gemini-4"))
+
+
+def _extract_message_text(raw_content: Any) -> str:
+    if isinstance(raw_content, list):
+        return "\n".join(str(p.get("text", "")) for p in raw_content if isinstance(p, dict)).strip()
+    return str(raw_content or "")
 
 
 class LLMClient:
@@ -232,6 +242,23 @@ class LLMClient:
 
         return headers, payload, info
 
+    def _post_chat(self, info: Dict[str, Any], headers: Dict[str, str], payload: Dict[str, Any]):
+        r = requests.post(
+            info["base_url"],
+            headers=headers,
+            json=payload,
+            timeout=info["timeout"],
+        )
+        if r.status_code == 400 and "reasoning_effort" in r.text and "reasoning_effort" in payload:
+            fb_payload = {k: v for k, v in payload.items() if k != "reasoning_effort"}
+            r = requests.post(
+                info["base_url"],
+                headers=headers,
+                json=fb_payload,
+                timeout=info["timeout"],
+            )
+        return r
+
     def query(
         self,
         prompt: str,
@@ -266,19 +293,14 @@ class LLMClient:
 
         t0 = time.monotonic()
         try:
-            r = requests.post(
-                info["base_url"],
-                headers=headers,
-                json=payload,
-                timeout=info["timeout"],
-            )
+            r = self._post_chat(info, headers, payload)
             meta_info["latency_ms"] = int((time.monotonic() - t0) * 1000)
             if r.status_code != 200:
                 meta_info["rate_limited"] = (r.status_code == 429)
                 meta_info["error"] = f"HTTP {r.status_code}: {r.text[:160]}"
                 return "", None, meta_info
             data = r.json()
-            content = data["choices"][0]["message"]["content"]
+            content = _extract_message_text(data["choices"][0]["message"].get("content"))
             think, obj = extract_think_and_json(content)
             meta_info["ok"] = obj is not None
             if not meta_info["ok"]:
@@ -313,13 +335,13 @@ class LLMClient:
             return "", meta_info
         t0 = time.monotonic()
         try:
-            r = requests.post(info["base_url"], headers=headers, json=payload, timeout=info["timeout"])
+            r = self._post_chat(info, headers, payload)
             meta_info["latency_ms"] = int((time.monotonic() - t0) * 1000)
             if r.status_code != 200:
                 meta_info["error"] = f"HTTP {r.status_code}: {r.text[:160]}"
                 return "", meta_info
-            text = r.json()["choices"][0]["message"]["content"]
-            text = text.split("</think>")[-1].strip()
+            raw = _extract_message_text(r.json()["choices"][0]["message"].get("content"))
+            text = raw.split("</think>")[-1].strip()
             meta_info["ok"] = bool(text)
             return text, meta_info
         except Exception as ex:

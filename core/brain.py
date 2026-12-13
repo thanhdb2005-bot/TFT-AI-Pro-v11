@@ -11,7 +11,7 @@ from .llm_client import CAROUSEL_VISION_PROMPT, LLMClient, build_rag_prompt
 from .memory import MatchMemory
 from .meta_fetcher import MetaHub
 from .models import GameState, RoundPlan
-from .quota_guard import QuotaGuard, compute_state_fingerprint
+from .quota_guard import QuotaGuard, compute_screenshot_hud_hash, compute_state_fingerprint
 from .anvil_solver import solve_anvil_options
 from .matchmaking import MatchmakingTracker
 from .tactical_engine import TacticalEngine
@@ -59,8 +59,10 @@ class TFTBrain:
         if state.encounter_text and not self.tactical.set19.encounter_id:
             self.tactical.set19.detect_encounter_from_text(state.encounter_text)
 
-        # Bộ lọc State-Diff Cache: nếu trạng thái game không đổi và không ép Soi sâu -> trả kết quả cũ (0 request API!)
-        fp = compute_state_fingerprint(state)
+        # Bộ lọc State-Diff Cache: kết hợp dấu vân tay trạng thái + chữ ký vùng HUD Shop/Stage trên ảnh thật
+        base_fp = compute_state_fingerprint(state)
+        hud_sig = compute_screenshot_hud_hash(screenshot)
+        fp = f"{base_fp}:{hud_sig}" if hud_sig else base_fp
         if (
             self.cfg.get("enable_state_diff_cache", True)
             and not force_smart

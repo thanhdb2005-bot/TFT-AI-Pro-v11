@@ -17,7 +17,7 @@ try:
 except ImportError:  # pragma: no cover
     requests = None
 
-from core.config import DATA_DIR
+from core.config import DATA_DIR, _resolve_dirs
 from core.meta_fetcher import BASE_COMPONENTS, UA_HEADERS
 
 ASSETS_DIR = DATA_DIR / "assets"
@@ -65,7 +65,7 @@ class DataDragonAssetManager:
     """Quản lý tải, lưu trữ và lập chỉ mục icon Tướng & Trang bị từ Riot Data Dragon."""
 
     def __init__(self, assets_dir: Optional[Path] = None):
-        self.assets_dir = Path(assets_dir) if assets_dir else ASSETS_DIR
+        self.assets_dir = Path(assets_dir) if assets_dir else (_resolve_dirs()[2] / "assets")
         self.champ_dir = self.assets_dir / "champions"
         self.item_dir = self.assets_dir / "items"
         self.custom_champ_dir = self.assets_dir / "custom_champions"
@@ -93,17 +93,18 @@ class DataDragonAssetManager:
             img_full = ((info.get("image") or {}).get("full") or "").strip()
             if not name or not img_full:
                 continue
-            m = re.search(r"TFT(\d+)_", cid, re.I)
+            m = re.search(r"TFT(?:Set)?(\d+)[_/]", cid, re.I)
             if m:
                 snum = int(m.group(1))
                 by_set.setdefault(snum, {})[cid] = info
             else:
                 fallback[cid] = info
 
-        if target_set and target_set in by_set:
+        if target_set and target_set in by_set and len(by_set[target_set]) >= 25:
             return by_set[target_set]
         if by_set:
-            latest_set = max(by_set.keys())
+            rich_sets = [k for k, v in by_set.items() if len(v) >= 25]
+            latest_set = max(rich_sets) if rich_sets else max(by_set.keys())
             return by_set[latest_set]
         return fallback
 

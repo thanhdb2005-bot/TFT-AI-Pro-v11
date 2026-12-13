@@ -33,9 +33,21 @@ class ScreenCapture:
         self.window_tracker = window_tracker
         self.last_offset: Tuple[int, int] = (0, 0)
         self.last_size: Tuple[int, int] = (1920, 1080)
+        self.last_black_frame: bool = False
         self._frame_lock = threading.Lock()
         self._pushed_frame: Optional[bytes] = None
         self._pushed_ts: float = 0.0
+
+    def _check_black_frame(self, img) -> None:
+        if img is None or not hasattr(img, "resize"):
+            self.last_black_frame = False
+            return
+        try:
+            small = img.resize((32, 18)).convert("L")
+            extrema = small.getextrema()
+            self.last_black_frame = bool(extrema and extrema[1] < 12)
+        except Exception:
+            self.last_black_frame = False
 
     def push_jpeg(self, raw_jpeg: bytes, width: int = 0, height: int = 0) -> bool:
         """Nhận ảnh JPEG nén sẵn từ Android MediaProjection API (hoặc POST /api/screen_frame)."""
@@ -97,7 +109,9 @@ class ScreenCapture:
                     self.last_offset = (int(region.get("left", 0)), int(region.get("top", 0)))
                     self.last_size = (int(region.get("width", 1920)), int(region.get("height", 1080)))
                 raw = sct.grab(region)
-                return Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+                out_img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+                self._check_black_frame(out_img)
+                return out_img
 
         if self.platform == "android_adb":
             try:

@@ -42,7 +42,8 @@ def _pick_active_set(sets_obj: Any, target_set: Optional[int] = None) -> Optiona
         return None
     if target_set and int(target_set) in candidates:
         return candidates[int(target_set)]
-    return candidates[max(candidates.keys())]
+    rich = [k for k, v in candidates.items() if len(v.get("champions") or []) >= 25]
+    return candidates[max(rich) if rich else max(candidates.keys())]
 
 
 def parse_cdragon_payload(

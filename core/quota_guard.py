@@ -39,6 +39,25 @@ def compute_state_fingerprint(state: GameState) -> str:
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
 
+def compute_screenshot_hud_hash(screenshot) -> str:
+    """Tạo chữ ký thị giác thô cho vùng Stage trên đỉnh & thanh Shop/Vàng ở đáy màn hình để tránh kẹt State-Diff Cache."""
+    if screenshot is None or not hasattr(screenshot, "crop") or not hasattr(screenshot, "size"):
+        return ""
+    try:
+        w, h = screenshot.size
+        if w < 64 or h < 64:
+            return ""
+        top_box = (int(w * 0.40), 0, int(w * 0.56), max(1, int(h * 0.06)))
+        bot_box = (int(w * 0.14), int(h * 0.81), int(w * 0.78), max(int(h * 0.81) + 1, int(h * 0.99)))
+        top_s = screenshot.crop(top_box).convert("L").resize((12, 3))
+        bot_s = screenshot.crop(bot_box).convert("L").resize((24, 5))
+        q_top = bytes(b // 32 for b in top_s.tobytes())
+        q_bot = bytes(b // 32 for b in bot_s.tobytes())
+        return hashlib.sha1(q_top + q_bot).hexdigest()[:12]
+    except Exception:
+        return ""
+
+
 class QuotaGuard:
     """Quản lý đếm request, cache tiết kiệm quota và giãn nhịp khi gặp HTTP 429."""
 

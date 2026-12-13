@@ -1454,9 +1454,108 @@ def _run_all_tests_impl():
                 os.environ["TFT_AI_DATA_DIR"] = orig_tmp_data
     print("[PASS] 66. Default Windows Vanguard-Safe config.json, Setup.exe CI & EXE --paste-key / --calibrate Flags")
 
-    print("\nALL 66 END-TO-END TEST SUITES PASSED 100%!")
+    # 67. Test v11.1.0 In-Game Fixes (Fast RapidOCR, Pre-Lifecycle Shop, Combat Advisor, Vision Reconciliation, HUD Hash, Diagnostics)
+    from PIL import ImageDraw
+    from core.quota_guard import compute_screenshot_hud_hash
+    from vision.capture import ScreenCapture
+    from vision.window_tracker import WindowTracker
+
+    im_hud = Image.new("RGB", (1920, 1080), color=(18, 24, 34))
+    dr_hud = ImageDraw.Draw(im_hud)
+    st_box = coords_win.box_px("stage")
+    dr_hud.text((st_box[0] + 6, st_box[1] + 4), "3-2", fill=(245, 240, 220))
+
+    class _PreShopMatcher:
+        def is_ready(self):
+            return True
+        def enrich_shop_and_items(self, pil_img, state, bgr=None):
+            state.shop = [ShopSlot(slot=0, name="Qiyana", cost=4)]
+            return state
+        def enrich_state(self, pil_img, state, prev_state=None, include_shop_items=True, bgr=None):
+            if include_shop_items:
+                self.enrich_shop_and_items(pil_img, state, bgr=bgr)
+            state.board = [UnitState("Ekko", stars=2, cost=3, slot=2)]
+            return state
+
+    reader_fast = ScreenReader(meta, coords_win, config=cfg, template_matcher=_PreShopMatcher())
+    t_ocr0 = time.monotonic()
+    st_fast = reader_fast.read_state(im_hud)
+    ocr_ms = int((time.monotonic() - t_ocr0) * 1000)
+    assert ocr_ms < 5000, f"OCR took too long: {ocr_ms}ms"
+    assert st_fast.phase == "planning" and len(st_fast.shop) == 1 and len(st_fast.board) == 1
+
+    # Verify advisor mode still runs step_with_state during combat phase (never stalls HUD)
+    combat_updates = []
+    ag_comb = TFTAgent(
+        cfg,
+        brain=TFTBrain(cfg, meta=meta),
+        on_update=lambda s, p: (combat_updates.append((s.phase, p.target_comp)), ag_comb.stop()),
+        log=lambda m: None,
+    )
+    ag_comb.capture.grab = lambda: im_hud
+    ag_comb.reader.read_state = lambda img, prev_state=None: GameState(
+        stage="4-1", phase="combat", level=7, gold=34, hp=62, board=[UnitState("Qiyana", 2, 4)]
+    )
+    ag_comb.run_forever()
+    assert len(combat_updates) == 1 and combat_updates[0][0] == "combat"
+
+    # Verify Vision-LLM vision_patch reconciles empty OCR state, preserves buy list, and rebuilds craft/shop highlights
+    st_empty = GameState(stage="2-1", phase="planning", level=4, gold=0, hp=100)
+    tac_empty = brain.tactical.build_plan(st_empty, MatchMemory())
+    llm_vis_patch = {
+        "action": "level",
+        "buy": ["Qiyana", "Ekko"],
+        "carry": "Qiyana",
+        "vision_patch": {
+            "stage": "4-1",
+            "level": 7,
+            "gold": 42,
+            "hp": 68,
+            "observed_shop": ["Qiyana", "Ekko", "Ahri"],
+            "observed_board": [{"name": "Ekko", "stars": 2}, {"name": "Qiyana", "stars": 2}],
+            "observed_items": ["Tear of the Goddess", "Sparring Gloves"],
+        },
+    }
+    merged_vis = merge_and_validate(st_empty, tac_empty, llm_vis_patch, "nhìn ảnh", MatchMemory(), meta, cfg)
+    assert st_empty.stage == "4-1" and st_empty.level == 7 and st_empty.gold == 42 and st_empty.hp == 68
+    assert "Qiyana" in merged_vis.buy and "Ekko" in merged_vis.buy
+    assert any(c["item"] == "Hand of Justice" for c in merged_vis.items_to_craft), merged_vis.items_to_craft
+    assert bool(merged_vis.shop_highlights)
+
+    # Verify HUD screenshot hash invalidates when bottom Shop strip changes
+    h1 = compute_screenshot_hud_hash(im_hud)
+    im_hud2 = im_hud.copy()
+    ImageDraw.Draw(im_hud2).rectangle([500, 920, 760, 1020], fill=(240, 200, 80))
+    h2 = compute_screenshot_hud_hash(im_hud2)
+    assert h1 and h2 and h1 != h2
+
+    # Verify set_api_key, WindowTracker focus helper, and black-frame detection
+    with tempfile.TemporaryDirectory() as key_dir:
+        prev_kd = os.environ.get("TFT_AI_DATA_DIR")
+        os.environ["TFT_AI_DATA_DIR"] = key_dir
+        try:
+            seed_data_dir(proj_root / "data", Path(key_dir))
+            r_key = ag_comb.set_api_key("AIzaSyValidKeyForHudDialog123456")
+            assert r_key["ok"] is True
+            assert json.loads((Path(key_dir) / "config.json").read_text(encoding="utf-8"))["llm_api_key"] == "AIzaSyValidKeyForHudDialog123456"
+        finally:
+            if prev_kd is None:
+                os.environ.pop("TFT_AI_DATA_DIR", None)
+            else:
+                os.environ["TFT_AI_DATA_DIR"] = prev_kd
+
+    assert isinstance(WindowTracker().is_game_or_overlay_focused(), bool)
+    cap_blk = ScreenCapture("windows")
+    cap_blk._check_black_frame(Image.new("RGB", (320, 180), color=(0, 0, 0)))
+    assert cap_blk.last_black_frame is True
+    cap_blk._check_black_frame(Image.new("RGB", (320, 180), color=(120, 140, 160)))
+    assert cap_blk.last_black_frame is False
+    print(f"[PASS] 67. v11.1.0 Runtime Fixes (OCR={ocr_ms}ms, Pre-Lifecycle Shop, Combat Advisor, Vision Reconcile, HUD Hash & Diagnostics)")
+
+    print("\nALL 67 END-TO-END TEST SUITES PASSED 100%!")
 
 
 if __name__ == "__main__":
     run_all_tests()
+
 

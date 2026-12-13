@@ -365,22 +365,21 @@ class VisualTemplateMatcher:
         return [u for _, u in detections[: max(1, max_units + 1)]]
 
     # -------------------------------------------------------------- 6. Hàm tổng hợp làm giàu GameState từ ảnh chụp
-    def enrich_state(self, pil_img, state: GameState, prev_state: Optional[GameState] = None) -> GameState:
-        """Kết hợp kết quả OpenCV Template Matching vào GameState đã đọc qua OCR."""
+    def enrich_shop_and_items(self, pil_img, state: GameState, bgr: Optional["np.ndarray"] = None) -> GameState:
+        """Nhận diện nhanh kho đồ và chân dung 5 ô Shop bằng OpenCV (chạy trước LifecycleDetector để tránh kẹt pha combat)."""
         if not self.is_ready() or pil_img is None:
             return state
-        bgr = _pil_to_bgr(pil_img)
+        if bgr is None:
+            bgr = _pil_to_bgr(pil_img)
         if bgr is None:
             return state
         h, w = bgr.shape[:2]
         self.coords.update_resolution(w, h)
 
-        # 1. Kho trang bị (10 ô)
         items_found = self.scan_items_bench(bgr)
         if items_found:
             state.items_bench = items_found
 
-        # 2. Bổ sung Shop bằng nhận diện chân dung cho những ô OCR đọc trượt
         if state.phase != "augment":
             ocr_slots = {s.slot: s for s in state.shop}
             vis_shop = self.scan_shop_portraits(bgr)
@@ -388,14 +387,39 @@ class VisualTemplateMatcher:
                 if vs.slot not in ocr_slots:
                     ocr_slots[vs.slot] = vs
             state.shop = [ocr_slots[k] for k in sorted(ocr_slots.keys())]
+        return state
 
-        # 3. Hàng chờ & Bàn đấu (chỉ cập nhật khi phát hiện rõ ràng để tránh nháy mất tướng trong combat)
-        if state.phase == "planning":
+    def enrich_state(
+        self,
+        pil_img,
+        state: GameState,
+        prev_state: Optional[GameState] = None,
+        include_shop_items: bool = True,
+        bgr: Optional["np.ndarray"] = None,
+    ) -> GameState:
+        """Kết hợp kết quả OpenCV Template Matching vào GameState đã đọc qua OCR."""
+        if not self.is_ready() or pil_img is None:
+            return state
+        if bgr is None:
+            bgr = _pil_to_bgr(pil_img)
+        if bgr is None:
+            return state
+        h, w = bgr.shape[:2]
+        self.coords.update_resolution(w, h)
+
+        if include_shop_items:
+            state = self.enrich_shop_and_items(pil_img, state, bgr=bgr)
+
+        if state.shop and state.phase == "combat":
+            state.phase = "planning"
+
+        # 3. Hàng chờ & Bàn đấu (giữ tướng trên sàn nếu combat che khuất, nhưng luôn cập nhật hàng chờ & bàn trống)
+        if state.phase in ("planning", "combat"):
             bench_found = self.scan_bench(bgr)
             if bench_found:
                 state.bench = bench_found
             board_found = self.scan_board(bgr, max_units=state.max_units)
-            if board_found:
+            if board_found and (state.phase == "planning" or not state.board):
                 state.board = board_found
 
         return state
