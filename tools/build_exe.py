@@ -99,8 +99,9 @@ def build_pyinstaller_cmd(variant: str = "full", noconsole: bool = False) -> Lis
     if v not in ("full", "lite"):
         raise ValueError(f"Variant không hợp lệ: {variant}")
 
-    sep = ";" if os.name == "nt" else ":"
+    sep = os.pathsep
     exe_name = "TFT-AI-Pro-v11-Lite" if v == "lite" else "TFT-AI-Pro-v11-Full"
+    data_dir = BASE_DIR / "data"
 
     cmd = [
         sys.executable, "-m", "PyInstaller",
@@ -108,13 +109,14 @@ def build_pyinstaller_cmd(variant: str = "full", noconsole: bool = False) -> Lis
         "--clean",
         "--onefile",
         "--name", exe_name,
-        "--distpath", "dist",
-        "--workpath", f"build/pyi_{v}",
-        "--specpath", "build",
-        "--add-data", f"data/config.json{sep}data",
-        "--add-data", f"data/custom_meta.json{sep}data",
-        "--add-data", f"data/loot_tables.json{sep}data",
-        "--add-data", f"data/set19_unlockables.json{sep}data",
+        "--distpath", str(BASE_DIR / "dist"),
+        "--workpath", str(BASE_DIR / "build" / f"pyi_{v}"),
+        "--specpath", str(BASE_DIR / "build"),
+        "--paths", str(BASE_DIR),
+        "--add-data", f"{data_dir / 'config.json'}{sep}data",
+        "--add-data", f"{data_dir / 'custom_meta.json'}{sep}data",
+        "--add-data", f"{data_dir / 'loot_tables.json'}{sep}data",
+        "--add-data", f"{data_dir / 'set19_unlockables.json'}{sep}data",
     ]
     if noconsole:
         cmd.append("--noconsole")
@@ -132,7 +134,7 @@ def build_pyinstaller_cmd(variant: str = "full", noconsole: bool = False) -> Lis
     for ex in excludes:
         cmd.extend(["--exclude-module", ex])
 
-    cmd.append("main.py")
+    cmd.append(str(BASE_DIR / "main.py"))
     return cmd
 
 

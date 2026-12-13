@@ -1411,6 +1411,14 @@ def _run_all_tests_impl():
             os.environ["TFT_AI_DATA_DIR"] = cli_dir
             seed_data_dir(proj_root / "data", Path(cli_dir))
 
+            sys.argv = ["TFT-AI-Pro-v11-Full.exe", "--help"]
+            help_rc = None
+            try:
+                app_main.main()
+            except SystemExit as exc:
+                help_rc = exc.code
+            assert help_rc == 0, f"Expected SystemExit(0) for --help, got {help_rc}"
+
             paste_mod.read_clipboard = lambda: "AIzaSyUnitTestExePasteKey123456"
             sys.argv = ["TFT-AI-Pro-v11-Full.exe", "--paste-key"]
             paste_rc = None

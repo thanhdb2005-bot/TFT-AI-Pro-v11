@@ -25,7 +25,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true", help="Chạy thử không gửi thao tác chuột/cảm ứng thật")
     ap.add_argument("--port", type=int, default=None, help="Cổng Web Dashboard (mặc định 8787)")
     ap.add_argument("--preset", choices=["apex_gemini", "ultra_gemini_pro", "openrouter_apex", "offline_16gb_pro", "tactical_only"], default=None, help="Chọn bộ não AI")
-    ap.add_argument("--profile", choices=["vanguard_safe_pro", "pc_advisor_lite", "low_ram_minimal", "quota_saver"], default=None, help="Áp dụng nhanh hồ sơ cấu hình 1-click (100% Vanguard-Safe)")
+    ap.add_argument("--profile", choices=["vanguard_safe_pro", "pc_advisor_lite", "low_ram_minimal", "quota_saver"], default=None, help="Áp dụng nhanh hồ sơ cấu hình 1-click (100%% Vanguard-Safe)")
     ap.add_argument("--api-key", default=None, help="Nhập nhanh API key cho Google AI Studio / OpenRouter")
     ap.add_argument("--paste-key", action="store_true", help="Dán nhanh API key từ Clipboard rồi thoát")
     ap.add_argument("--calibrate", action="store_true", help="Mở trình căn chỉnh tọa độ trực quan 10 điểm rồi thoát")
